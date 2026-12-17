@@ -1,2 +1,158 @@
-# Microsoft-Perception-Agentic-Security
-Microsoft Perception'ı incelerken dikkatimi çeken en önemli nokta, güvenlik operasyonlarında yalnızca alarm analizini hızlandırması değil, farklı güvenlik ekiplerinin aynı bağlam üzerinden çalışmasını hedeflemesi oldu.
+# Microsoft Perception | Agentic SOC: Red, Blue & Green Team
+
+![Agentic Security](assets/perception-agentic-security.png)
+
+> **Saldırganlar makine hızında hareket ederken savunmayı birbirinden kopuk alarmlar üzerinden yönetmek yeterli değil.** Benim Microsoft Perception'dan çıkardığım temel sonuç şu: SOC'un geleceği, daha fazla alarm incelemekten çok keşif, araştırma ve düzeltme arasında bağlamı koruyan ajan ekipleri kurmakta.
+
+**Emre Erbulmuş** · Siber Güvenlik Alan Uzmanı  
+**Konular:** `Microsoft Perception` `Agentic Security` `Defender XDR` `Exposure Management` `SOC Automation`
+
+> **Yayın notu:** Bu yazı Microsoft dokümantasyonunu inceleyerek geliştirdiğim teknik değerlendirme ve çözüm yaklaşımıdır. Canlı müşteri pilotu gerçekleştirdiğim veya aşağıdaki örneklerin üretim ortamında doğrulandığı iddiasını taşımıyor. Özelliklerin GA/Preview durumu, lisans ve entegrasyon kapsamı değişebilir.
+
+## İçindekiler
+
+1. [Neden bu konuyu önemsiyorum?](#1-neden-bu-konuyu-önemsiyorum)
+2. [Mimariyi nasıl okuyorum?](#2-mimariyi-nasıl-okuyorum)
+3. [Üç ajan takımından ne anladım?](#3-üç-ajan-takımından-ne-anladım)
+4. [Örnek senaryo: istihbarattan aksiyona](#4-örnek-senaryo-istihbarattan-aksiyona)
+5. [Ben olsam nasıl pilotlardım?](#5-ben-olsam-nasıl-pilotlardım)
+6. [Güvenlik sınırları ve operasyonel riskler](#6-güvenlik-sınırları-ve-operasyonel-riskler)
+7. [Security Copilot ile ilişki](#7-security-copilot-ile-ilişki)
+8. [MSSP ve müşteri için çözüm önerim](#8-mssp-ve-müşteri-için-çözüm-önerim)
+9. [Sonuç](#9-sonuç)
+10. [Kaynaklar](#10-kaynaklar)
+
+---
+
+## 1. Neden bu konuyu önemsiyorum?
+
+Microsoft güvenlik çözümleriyle çalışırken sık karşılaştığım problem, tek bir ürünün eksikliği değil, **ürünler ve ekipler arasındaki bağlam kaybı**. Defender XDR bir olayı gösterebilir, Defender for Cloud maruziyeti görünür kılabilir, Intune düzeltme dağıtımında kullanılabilir. Fakat alarmı inceleyen analist ile yamayı planlayan ekip aynı riski aynı öncelikle görmeyebilir.
+
+Microsoft Perception'ı incelerken dikkatimi çeken yaklaşım, bir sohbet asistanından ziyade **ortak bağlamda çalışan uzman ajanların playbook ile koordine edilmesi** oldu. Microsoft bunu kırmızı (keşif), mavi (tespit ve araştırma) ve yeşil (risk azaltma) takımlarının kapalı döngüsü olarak tanımlıyor.
+
+**Benim yorumum:** SOC dönüşümünü “kaç alarmı otomatik kapattık?” sorusuyla değil, “hangi riski ne kadar hızlı ve güvenli biçimde azalttık?” sorusuyla ölçmeliyiz.
+
+## 2. Mimariyi nasıl okuyorum?
+
+| Katman | Benim teknik yorumum | Örnek |
+|---|---|---|
+| Sinyal ve aksiyon | Telemetriyi toplama ve yetkili aksiyonu gerçekleştirme | Defender, Entra, Intune, Sentinel, Purview |
+| Güvenlik bağlamı | Kimlik, cihaz, varlık kritiklikleri ve maruziyeti ilişkilendirme | İnternete açık kritik sunucu + ayrıcalıklı erişim |
+| Ajanlar ve orkestrasyon | Uzmanlaşmış görevleri playbook altında koordine etme | Recon → Investigation → Prioritization |
+
+Bu mimariyi üç kavramla anlamlandırıyorum:
+
+- **Agent:** Kendi görevi, kimliği ve yetkileri olan uzman bileşen.
+- **Playbook:** Güvenlik sonucuna ulaşmak için ajanları koordine eden yeniden kullanılabilir akış.
+- **Session:** Çalışmanın ilerleyişini, sonuçlarını ve gerektiğinde insan müdahalesini takip ettiğim operasyon kaydı.
+
+Microsoft'un mevcut belgelerinde playbook'ların manuel çalıştırılabildiği, bazılarının otomasyon kuralıyla başlatılabildiği ve Chat üzerinden uygun akışın seçilebildiği belirtiliyor. Özel playbook oluşturma, API/MCP ve ticari seçenekler gibi ayrıntıları ise kurulum öncesi güncel belgelerden ayrıca doğrularım.
+
+## 3. Üç ajan takımından ne anladım?
+
+### 🔴 Red Team: Saldırgan bizden önce neyi görür?
+
+**Recon Agent**, saldırı yolları, maruziyet, kritik varlıklar ve fazla yetki gibi unsurları araştırma fikrini temsil ediyor. **Web App Pen Test Agent** ise uygulama katmanında kimlik doğrulama, API ve iş mantığı gibi zafiyetlerin değerlendirilmesine odaklanıyor.
+
+Benim için buradaki fark şu: CVSS skoru tek başına yeterli değil. İnternete açık, kritik sisteme erişimi olan bir varlık ile izole test sunucusu aynı teknik zafiyete sahip olsa bile aynı iş riskini üretmeyebilir.
+
+### 🔵 Blue Team: Alarmın arkasındaki hikâye nedir?
+
+- **Triage Agent:** Alarmın anlamını ve gerekçesini değerlendirme.
+- **Attack Investigation Agent:** Kimlik, uç nokta, e-posta ve bulut aktivitelerini bir saldırı zincirinde ilişkilendirme.
+- **Threat Intelligence Agent:** Tehdit raporundan IOC, teknik ve zafiyet bilgisini çıkarma.
+- **Detection Authoring Agent:** Tespit boşlukları için kural önerileri geliştirme.
+
+Burada çözüm olarak önerdiğim yaklaşım, ajan kararını ilk aşamada analist kararıyla karşılaştırmak. Örneğin “false positive” kararlarının örneklem üzerinde nedenleriyle birlikte kontrol edilmesi, kör otomasyondan daha güvenli.
+
+### 🟢 Green Team: Bulguyu nasıl kalıcı risk azaltımına çeviririz?
+
+- **Posture Prioritization Agent:** Maruziyet, istismar edilebilirlik ve iş kritikliğini birlikte değerlendirme.
+- **Risk Reduction Agent:** Uygun düzeltme veya geçici koruma seçeneklerinin koordinasyonuna destek.
+
+Benim özellikle değerli bulduğum nokta, **yama hemen uygulanamıyorsa geçici koruma ile kalıcı düzeltmeyi ayrı takip etmek**. Örneğin bir web uygulaması için WAF kuralı kısa vadeli risk azaltabilir; ancak kök nedenin düzeltilmesi ve yeniden test edilmesi yine gerekir. Bu, her ajan için her ortamda otomatik WAF değişikliği yapılabildiği anlamına gelmez.
+
+> **Not:** Yukarıdaki ajan yetenekleri bir mimari değerlendirmedir. Tek tek ajanların erişilebilirlik ve GA/Preview durumunu pilot tarihinde resmi ajan kategorileri sayfasından kontrol ederim.
+
+## 4. Örnek senaryo: istihbarattan aksiyona
+
+Bir üretici veya USOM duyurusunda kritik ve aktif istismar edilen bir CVE yayımlandığını varsayıyorum. Benim hedefim, duyuruyu yalnızca ekiplerle paylaşmak yerine ölçülebilir bir güvenlik işine dönüştürmek.
+
+1. **İstihbaratı ayrıştır:** Threat Intelligence Agent ile CVE, IOC ve saldırgan tekniklerini yapılandır.
+2. **Ortamla eşleştir:** Recon Agent ile ilgili varlıkları, erişim yollarını ve maruziyeti değerlendir.
+3. **Önceliklendir:** Posture Prioritization Agent ile iş kritikliğini ve gerçek saldırı yolunu dikkate al.
+4. **Tespit açığını incele:** Detection Authoring Agent ile kapsanmayan davranışlar için kural önerisi oluştur.
+5. **Doğrula:** Önerilen tespiti mümkünse geçmiş telemetri üzerinde test et; alarm hacmini ve yanlış pozitifleri incele.
+6. **Onayla ve uygula:** Yetkili analist ve değişiklik sahibi onayından sonra uygun aksiyonu yürüt.
+7. **Yeniden ölç:** Maruziyetin azaldığını, tespitin çalıştığını ve geçici kontrolün kalıcı düzeltmeye dönüştüğünü doğrula.
+
+**Çıktı olarak görmek istediğim kayıt:** Etkilenen varlık, risk gerekçesi, önerilen tespit, test sonucu, aksiyon sahibi, onay, uygulama zamanı ve yeniden doğrulama sonucu.
+
+Bu bir **örnek hedef iş akışıdır**; tüm adımların tek bir playbook'ta veya her tenant'ta aynı şekilde desteklendiğini varsaymıyorum.
+
+## 5. Ben olsam nasıl pilotlardım?
+
+Üretim ortamında doğrudan otomatik izolasyon veya politika değişikliğiyle başlamam. Önce kapsamı ve yetkileri doğrular, sonra gözlem ve kontrollü onay modeline geçerim.
+
+| Faz | Önerdiğim süre | Uygulama | Çıkış kriteri |
+|---|---|---|---|
+| 0. Ön kontrol | 1 hafta | Lisans, desteklenen ajanlar, Defender erişimi, RBAC ve ajan kimlikleri | Yetki matrisi ve kapsam onayı |
+| 1. Gölge değerlendirme | 2–4 hafta | Triage sonuçlarını SOC analistleriyle karşılaştır | Ölçülen doğruluk, yanlış pozitif ve zaman kazanımı |
+| 2. Tehdit senaryosu | 2 hafta | Bir güncel duyurudan varlık, tespit ve risk çıktısı üret | İzlenebilir session ve doğrulanmış öneriler |
+| 3. Kontrollü otomasyon | Kademeli | Desteklenen tetikleyiciler ve insan onayı | Geri alma, kayıt ve değişiklik kontrolü |
+
+**Ölçeceğim KPI'lar:** MTTT, MTTR, yanlış pozitif oranı, kritik maruziyetin kapanma süresi, analist başına incelenen olay ve ajan maliyeti / kazanılan analist saati.
+
+Bu süreler **benim önerdiğim pilot planıdır**, ürün garantisi değildir. Başlangıç ve bitiş ölçümlerini aynı alarm türü ve benzer olay yoğunluğu üzerinden karşılaştırırım.
+
+## 6. Güvenlik sınırları ve operasyonel riskler
+
+Benim için Agentic SOC'un temel güvenlik ilkesi, **ajanın yapabildiği işlem ile yapmasına izin verilen işlemin ayrılmasıdır**.
+
+- **Least privilege:** Ajan kimliklerini görev bazında sınırlarım; kullanıcının geniş yetkisini otomatik devraldığını varsaymam.
+- **Human-in-the-loop:** Cihaz izolasyonu, kimlik erişimi iptali, WAF veya tespit kuralı değişikliği gibi etkili işlemlerde onay ve geri alma planı tasarlarım.
+- **Audit trail:** Session çıktıları, onaylar ve değişiklik kayıtlarının ilişkilendirilebilir olmasını isterim.
+- **False positive kontrolü:** Tespit önerilerini üretime almadan önce test ederim.
+- **Veri kalitesi:** Eksik telemetrinin yanlış güven duygusu yaratabileceğini hesaba katarım.
+- **Preview sınırları:** Preview özelliğini üretim SLA'sı gibi sunmam.
+- **Maliyet:** Tüketimi pilotta ölçer, bütçe ve kullanım limitlerini doğrularım.
+
+Microsoft belgeleri kullanıcıların session'ları izlemesini, gerektiğinde onay veya ret vermesini ve çalışmayı durdurmasını açıklıyor. Bunun **her işlemde otomatik zorunlu onay** anlamına gelmediğini özellikle vurguluyorum.
+
+## 7. Security Copilot ile ilişki
+
+Security Copilot'u analistin güvenlik görevlerine AI desteği aldığı bir deneyim, Perception'ı ise uzman ajanların koordineli iş akışları oluşturduğu bir yaklaşım olarak konumlandırıyorum. Bu ayrım mutlak değil; Security Copilot'un da ajan tabanlı özellikleri olabilir.
+
+Benim müşteriye anlatacağım fark şu: **“Bir soruya daha hızlı cevap almak” ile “bir güvenlik hedefinin çok adımlı yürütülmesini yönetmek” aynı operasyonel ihtiyaç değil.** Bu iki yaklaşımı rakip değil, tamamlayıcı görüyorum.
+
+## 8. MSSP ve müşteri için çözüm önerim
+
+Özellikle Defender XDR kullanan ve sınırlı SOC kapasitesi olan müşterilerde üç paket öneririm:
+
+1. **AI-assisted Alert Triage:** Triage kararlarını analist onayıyla karşılaştırarak L1 iş yükünü ölçmek.
+2. **Threat Intelligence to Detection:** USOM/üretici duyurusunu maruziyet, tespit kapsamı ve önerilen aksiyona çevirmek.
+3. **Exposure to Remediation:** Defender for Cloud bulgularını iş etkisine göre önceliklendirmek, Intune veya ilgili değişiklik yönetimi süreciyle kalıcı düzeltmeyi takip etmek.
+
+MSSP raporunda yalnızca “kaç session çalıştı?” demem. **Kaç doğrulanmış risk azaltıldı, kaç saat kazanıldı, hangi aksiyon insan onayıyla uygulandı ve hangisi açık kaldı?** sorularını yanıtlarım.
+
+Bu hizmetler birer **çözüm önerimdir**; ürünün bütün entegrasyonları ve müşteri bazlı çoklu tenant işletimi ayrıca doğrulanmalıdır.
+
+## 9. Sonuç
+
+Microsoft Perception'ı inceledikten sonra vardığım sonuç, güvenlikte yapay zekânın değerini yalnızca hızla ölçmememiz gerektiği. Asıl kazanım, saldırı yüzeyini gören, alarmı anlamlandıran ve riski azaltan ekiplerin **aynı bağlamla hareket etmesi**.
+
+Benim yaklaşımım net: Önce görünürlük, sonra doğrulama, ardından kontrollü otomasyon. İnsan onayı, en az yetki ve ölçülebilir sonuç olmadan “otonom güvenlik” iddiasını başarı saymam.
+
+> **Geleceğin SOC'u yalnızca daha hızlı tepki veren değil; saldırı yolunu önceden gören, kanıtla karar veren ve düzeltmenin gerçekten işe yaradığını doğrulayan SOC olacak.**
+
+## 10. Kaynaklar
+
+- [Microsoft Learn: What is Microsoft Perception?](https://learn.microsoft.com/en-us/security/agentic-security/agentic-security-overview)
+- [Microsoft Learn: Agent categories in Perception](https://learn.microsoft.com/en-us/security/agentic-security/agentic-security-agent-categories)
+- [Microsoft Learn: Work with agents](https://learn.microsoft.com/en-us/security/agentic-security/agentic-security-agents)
+- [Microsoft Learn: Work with playbooks](https://learn.microsoft.com/en-us/security/agentic-security/agentic-security-playbooks)
+- [Microsoft Learn: Get started with Perception](https://learn.microsoft.com/en-us/security/agentic-security/agentic-security-get-started)
+
+---
+
+*Bu makaledeki mimari yorumlar, pilot adımları ve müşteri çözüm önerileri bana aittir; Microsoft'un ürün taahhüdü değildir. Görsel Microsoft Copilot ile oluşturulmuştur.*
