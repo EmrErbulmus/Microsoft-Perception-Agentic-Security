@@ -6,10 +6,6 @@
 
 *Şekil 1 — Microsoft Perception'ın üç ajan kategorisini, ortak bağlamı ve insan gözetimini özetleyen kavramsal mimari. [Yüksek çözünürlüklü SVG](assets/perception-hero.svg).*
 
-**Yazar:** Emre Erbulmuş · Siber Güvenlik Alan Uzmanı  
-**Kapsam:** Agentic AI · Microsoft Defender · Threat Intelligence · Attack Path Analysis · Detection Engineering · Exposure Management · Human-in-the-Loop  
-**Kaynak kontrol tarihi:** 17 Aralık 2026
-
 > Güvenlik operasyonlarında kritik değişim, bir alarmı daha hızlı özetlemekten çok, alarmın işaret ettiği saldırı yolunu görmek, tehdidi kurumun gerçek maruziyetiyle ilişkilendirmek ve sonucu doğrulanabilir bir iyileştirme sürecine dönüştürmektir. Microsoft Perception, bu döngüyü uzmanlaşmış ajanlar ve kontrollü iş akışları üzerinden kurmayı amaçlıyor.
 
 ## Neden yeni bir SOC yaklaşımına ihtiyaç var?
