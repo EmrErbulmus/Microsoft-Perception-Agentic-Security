@@ -211,23 +211,6 @@ Bu aksiyonlar Perception'ın her tenant'ta doğrudan gerçekleştirebildiği iş
 
 **Önemli sınır:** Üçüncü parti ürün entegrasyonları, web test kapsamı ve aksiyon yetkileri her ajan için ayrı doğrulanmalıdır. “500+ konnektör” gibi ekosistem düzeyindeki bir ifade, tüm konnektörlerin tüm Perception ajanlarında çalıştığı anlamına gelmez.
 
-## Beklediğim müşteri sorularına yanıtım
-
-**“AI cihazı kendi başına izole ederse?”**  
-Bunu varsayılan güvenli davranış olarak kabul etmem. Ajan kimliği, yetki kapsamı, desteklenen onay kapıları ve geri alma adımlarını pilot öncesinde test ederim.
-
-**“%80 alarmı otomatik inceler mi?”**  
-Genel bir oranı müşteri garantisi olarak sunmam. Kendi alarm dağılımında kapsama, karar kalitesi ve kazanılan zamanı ölçerim.
-
-**“Özel playbook yazabilir miyiz?”**  
-Bu yeteneği güncel ürün belgelerinden doğrularım. Harici SOAR/ITSM entegrasyonu ile özel playbook yazabilmek aynı şey değildir.
-
-**“Maliyet kontrolü nasıl olacak?”**  
-Önce sınırlı pilot kapsamı belirler, tüketim ve kazanılan analist saatini aynı dönemde ölçerim. Ticari model ve maliyet sınırlarını sözleşme/portal üzerinden doğrularım.
-
-**“Security Copilot'un yerine mi geçiyor?”**  
-Ben bunu yerine geçme tartışması olarak değil, analist destekli etkileşim ile koordineli güvenlik iş akışı arasındaki kullanım farkı olarak anlatırım.
-
 ---
 
 ## 9. Sonuç
