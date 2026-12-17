@@ -1,6 +1,6 @@
 # Microsoft Perception | Agentic SOC: Red, Blue & Green Team
 
-![Agentic Security](assets/perception-agentic-security.png)
+![Microsoft Perception Red Blue Green Team Architecture](assets/perception-technical-architecture.png)
 
 > **Saldırganlar makine hızında hareket ederken savunmayı birbirinden kopuk alarmlar üzerinden yönetmek yeterli değil.** Benim Microsoft Perception'dan çıkardığım temel sonuç şu: SOC'un geleceği, daha fazla alarm incelemekten çok keşif, araştırma ve düzeltme arasında bağlamı koruyan ajan ekipleri kurmakta.
 
@@ -136,6 +136,99 @@ Benim müşteriye anlatacağım fark şu: **“Bir soruya daha hızlı cevap alm
 MSSP raporunda yalnızca “kaç session çalıştı?” demem. **Kaç doğrulanmış risk azaltıldı, kaç saat kazanıldı, hangi aksiyon insan onayıyla uygulandı ve hangisi açık kaldı?** sorularını yanıtlarım.
 
 Bu hizmetler birer **çözüm önerimdir**; ürünün bütün entegrasyonları ve müşteri bazlı çoklu tenant işletimi ayrıca doğrulanmalıdır.
+
+
+## Teknik derinleşme: Ajan orkestrasyonunu nasıl tasarlıyorum?
+
+Perception'ı yalnızca “AI ile alarm özetleme” şeklinde anlatmak mimarinin asıl değerini eksik bırakır. Benim zihnimde sistemin ana ayrımı **telemetri → bağlam → uzman ajan → insan kontrollü aksiyon → yeniden ölçüm** şeklindedir. Sinyal katmanında Defender XDR, Entra ve bulut güvenliği olayları bulunur. Bağlam katmanında bunları kimlik, varlık kritiklikleri, maruziyet ve saldırı yolu üzerinden ilişkilendirmek gerekir. Orkestrasyon katmanında ise playbook, hangi uzmanın hangi girdiyi alacağını ve hangi çıktıyı bir sonraki aşamaya aktaracağını belirler.
+
+### Örnek saldırı zinciri
+
+Bir kullanıcının phishing bağlantısından sonra şüpheli oturum açtığını varsayıyorum. Tek başına bir oturum açma anomalisi olayın tamamını anlatmaz. E-posta teslimatı, URL etkileşimi, Entra oturum kayıtları, cihaz telemetrisi ve bulut kaynağı erişimlerini bir arada değerlendirmek gerekir. Investigation aşamasında şu kanıtları ararım:
+
+| Soru | Aradığım kanıt | Karar üzerindeki etkisi |
+|---|---|---|
+| Mesaj gerçekten kullanıcıya ulaştı mı? | E-posta teslimat ve URL kayıtları | İlk temasın doğrulanması |
+| Kimlik riski oluştu mu? | Şüpheli oturum, token ve erişim sinyalleri | Hesap kısıtlama ihtiyacı |
+| Cihaz etkilenmiş mi? | Endpoint süreç ve ağ telemetrisi | İzolasyon değerlendirmesi |
+| Lateral movement var mı? | Kimlik/cihaz/bulut erişim ilişkileri | Olay kapsamı ve öncelik |
+| Kalıcı kontrol ne olmalı? | Saldırı yolu ve eksik kontrol analizi | Detection tuning veya hardening |
+
+Bu tablo bir Perception ekran çıktısı değil, benim **analistin doğrulaması gereken kanıt matrisi** önerimdir.
+
+### Playbook ve session neden önemli?
+
+Playbook, aynı hedefe yönelik işleri tekrarlanabilir kılar. Session ise “ajan ne önerdi?” sorusunun yanında “hangi bağlamdan hareket etti, kim onayladı, ne değişti?” sorularını yanıtlayabilmek için kritik. Özellikle CAB ve regülasyon gerektiren müşterilerde oturum kayıtlarını olay/talep numarasıyla ilişkilendirmeyi öneririm.
+
+### Detection Engineering için kontrol kapısı
+
+Yeni bir tespit kuralı üretildiğinde bunu doğrudan etkinleştirmem. Önce:
+
+1. Kuralın hangi saldırgan davranışını kapsadığını MITRE ATT&CK tekniğiyle ilişkilendiririm.
+2. Veri kaynağının gerçekten mevcut olduğunu kontrol ederim.
+3. Geçmiş telemetri üzerinde test eder, tahmini alarm hacmini incelerim.
+4. Servis hesapları, bakım pencereleri ve bilinen meşru davranışlar için yanlış pozitifleri değerlendiririm.
+5. Analist onayı ve geri alma planı olmadan üretime almam.
+6. Yayın sonrası ilk günlerde alarm hacmi ve tespit kalitesini izlerim.
+
+Böylece “AI kural yazdı” çıktısını değil, **test edilmiş ve yönetilebilir tespit kapsamı** sonucunu hedeflerim.
+
+### Exposure Management: CVSS neden tek başına yetmez?
+
+Benim önerdiğim önceliklendirme, tek bir puana indirgenmez. CVSS teknik ciddiyeti anlatır; ancak iş etkisi için internete açıklık, saldırı yolu, istismar sinyali, varlık kritiklikleri ve mevcut telafi edici kontrolleri birlikte incelerim. Örneğin aynı zafiyete sahip iki sistemden internete açık ve ayrıcalıklı kimliğe erişen sistemi önce ele almak mantıklı olabilir. Bu, matematiksel olarak garanti edilmiş bir risk skoru değil, gerekçesi kayıt altına alınması gereken uzman değerlendirmesidir.
+
+### Düzeltme stratejisi: Kalıcı yama ile geçici kalkanı ayırıyorum
+
+| Durum | Değerlendirdiğim aksiyon | Dikkat ettiğim risk |
+|---|---|---|
+| Uygun bakım penceresi var | Intune/ilgili yönetim sistemiyle kontrollü güncelleme | Yeniden başlatma, uygulama uyumluluğu |
+| Yama hemen uygulanamıyor | Uygunsa WAF, erişim kısıtı veya geçici koruma | Kapsama boşluğu, false positive |
+| Kritik kimlik etkilenmiş | Erişim kısıtlama ve kimlik doğrulama kontrolleri | Kullanıcı ve servis kesintisi |
+| Tespit boşluğu var | Yeni kural ve geçmiş veri testi | Alarm fırtınası |
+
+Bu aksiyonlar Perception'ın her tenant'ta doğrudan gerçekleştirebildiği işlemler olarak değil, **ajan çıktılarının besleyebileceği kontrollü operasyon adımları** olarak okunmalı.
+
+### Kurumsal ön koşul kontrol listem
+
+- Defender portalında Perception erişimi ve ilgili lisans/kapasite doğrulandı mı?
+- İlgili ajan ve playbook gerçekten tenant'ta kullanılabilir mi?
+- Unified RBAC ve ajan kimlikleri için gerekli roller belirlendi mi?
+- Kapsam cihaz grupları, kimlikler ve iş yükleriyle sınırlandı mı?
+- Onay gerektiren aksiyonlar ve değişiklik sahipleri belirlendi mi?
+- Otomasyon için durdurma ve geri alma senaryosu test edildi mi?
+- Session kayıtlarının ITSM kaydıyla ilişkilendirilmesi planlandı mı?
+- Pilot maliyeti, başlangıç KPI'ları ve başarı eşiği kararlaştırıldı mı?
+
+## Microsoft Perception'ı müşteriye nasıl konumlandırırım?
+
+| Müşteri profili | Gördüğüm sorun | Önerdiğim ilk değer gösterimi |
+|---|---|---|
+| Küçük SOC / Defender XDR | L1 alarm yükü | Triage gölge değerlendirmesi |
+| Finans ve regülasyon | Onay ve denetim izi | Tehdit duyurusundan izlenebilir aksiyon önerisi |
+| Üretim ve enerji | Yama penceresi kısıtları | Maruziyet önceliklendirme + geçici kontrol planı |
+| Web uygulaması geliştiren kurum | Pentest arası görünürlük boşluğu | Kontrollü web test senaryosu |
+| Hibrit ve çoklu bulut | Dağınık kimlik ve bulut sinyalleri | Desteklenen konnektörlerle çapraz sinyal incelemesi |
+
+**Önemli sınır:** Üçüncü parti ürün entegrasyonları, web test kapsamı ve aksiyon yetkileri her ajan için ayrı doğrulanmalıdır. “500+ konnektör” gibi ekosistem düzeyindeki bir ifade, tüm konnektörlerin tüm Perception ajanlarında çalıştığı anlamına gelmez.
+
+## Beklediğim müşteri sorularına yanıtım
+
+**“AI cihazı kendi başına izole ederse?”**  
+Bunu varsayılan güvenli davranış olarak kabul etmem. Ajan kimliği, yetki kapsamı, desteklenen onay kapıları ve geri alma adımlarını pilot öncesinde test ederim.
+
+**“%80 alarmı otomatik inceler mi?”**  
+Genel bir oranı müşteri garantisi olarak sunmam. Kendi alarm dağılımında kapsama, karar kalitesi ve kazanılan zamanı ölçerim.
+
+**“Özel playbook yazabilir miyiz?”**  
+Bu yeteneği güncel ürün belgelerinden doğrularım. Harici SOAR/ITSM entegrasyonu ile özel playbook yazabilmek aynı şey değildir.
+
+**“Maliyet kontrolü nasıl olacak?”**  
+Önce sınırlı pilot kapsamı belirler, tüketim ve kazanılan analist saatini aynı dönemde ölçerim. Ticari model ve maliyet sınırlarını sözleşme/portal üzerinden doğrularım.
+
+**“Security Copilot'un yerine mi geçiyor?”**  
+Ben bunu yerine geçme tartışması olarak değil, analist destekli etkileşim ile koordineli güvenlik iş akışı arasındaki kullanım farkı olarak anlatırım.
+
+---
 
 ## 9. Sonuç
 
